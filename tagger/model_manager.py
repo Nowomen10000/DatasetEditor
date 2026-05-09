@@ -1,12 +1,20 @@
 from huggingface_hub import hf_hub_download, scan_cache_dir, try_to_load_from_cache
+from huggingface_hub.utils import EntryNotFoundError, HfHubHTTPError
 from pathlib import Path
 from tqdm import tqdm
 import os
+
+ONNX_EXTENSIONS = (".onnx",)
+TIMM_CONFIG_FILE = "config.json"
+
 
 class HFProgress(tqdm):
     def __init__(self, *args, **kwargs):
         kwargs.pop("name", None)
         super().__init__(*args, **kwargs)
+
+def is_onnx_model_file(model_filename: str) -> bool:
+    return model_filename.lower().endswith(ONNX_EXTENSIONS)
 
 def download_model(model_repo: str, model_file: str, tags_file: str | None = None):
     print(f"Downloading {model_repo}...")
@@ -15,12 +23,37 @@ def download_model(model_repo: str, model_file: str, tags_file: str | None = Non
     if tags_file is not None:
         hf_hub_download(model_repo, tags_file, tqdm_class=HFProgress)
 
+    if not is_onnx_model_file(model_file):
+        try:
+            hf_hub_download(model_repo, TIMM_CONFIG_FILE, tqdm_class=HFProgress)
+        except (EntryNotFoundError, HfHubHTTPError) as e:
+            print(f"Warning: could not download {TIMM_CONFIG_FILE} for {model_repo}: {e}")
+
     print (f"Downloaded {model_repo} successfully")
+
+def ensure_timm_model_downloaded(model_repo: str):
+    config_path = try_to_load_from_cache(model_repo, TIMM_CONFIG_FILE)
+    if config_path is None:
+        try:
+            hf_hub_download(model_repo, TIMM_CONFIG_FILE, tqdm_class=HFProgress)
+        except (EntryNotFoundError, HfHubHTTPError) as e:
+            raise RuntimeError(f"Could not download {TIMM_CONFIG_FILE} for {model_repo}: {e}") from e
 
 def is_model_downloaded(model_repo: str, model_file: str, tags_file: str | None = None) -> bool:
     model, tags = get_model_file_paths(model_repo, model_file, tags_file)
-    return model is not None and (tags_file is None or tags is not None)
-    
+
+    if model is None:
+        return False
+    if tags_file is not None and tags is None:
+        return False
+
+    if not is_onnx_model_file(model_file):
+        config_path = try_to_load_from_cache(model_repo, TIMM_CONFIG_FILE)
+        if config_path is None:
+            return False
+
+    return True
+
 def get_models_status(models: dict) -> dict[str, bool]:
     return { model: is_model_downloaded(model, properties.get("modelFile", ""), properties.get("tagsFile", "")) for model, properties in models.items() }
 
@@ -50,7 +83,7 @@ def delete_model(model_repo: str):
     if not repository:
         print("Model not found, skipped deletion")
         return False
-    
+
     cache_info.delete_revisions(*[revision.commit_hash for revision in repository.revisions]).execute()
     print(f"Deleted {model_repo} successfully")
     return True

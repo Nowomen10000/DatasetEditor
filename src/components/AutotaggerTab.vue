@@ -78,13 +78,15 @@ const repositoryIdError = computed(() => {
     return "";
 });
 
-const onnxFileError = computed(() => {
+const SUPPORTED_MODEL_EXTENSIONS = [".onnx", ".safetensors", ".bin", ".pth", ".pt", ".ckpt"];
+
+const modelFileError = computed(() => {
     const value = modelOnnxFile.value.trim();
 
     if (!value)
-        return "ONNX model file is required";
-    if (!value.toLowerCase().endsWith(".onnx"))
-        return "File must end in .onnx";
+        return "Model file is required";
+    if (!SUPPORTED_MODEL_EXTENSIONS.some((ext) => value.toLowerCase().endsWith(ext)))
+        return `File must end in one of: ${SUPPORTED_MODEL_EXTENSIONS.join(", ")}`;
 
     return "";
 });
@@ -101,7 +103,7 @@ const csvTagsFileError = computed(() => {
 });
 
 const isAddModelFormValid = computed(() =>
-    !repositoryIdError.value && !onnxFileError.value && !csvTagsFileError.value
+    !repositoryIdError.value && !modelFileError.value && !csvTagsFileError.value
 );
 
 const isEditModelCustom = computed(() => {
@@ -110,7 +112,7 @@ const isEditModelCustom = computed(() => {
 });
 
 const isEditModelFormValid = computed(() =>
-    !onnxFileError.value && !csvTagsFileError.value
+    !modelFileError.value && !csvTagsFileError.value
 );
 
 const shouldDisableTagButtons = computed(() => {
@@ -775,15 +777,18 @@ onMounted(async () => {
                         </div>
                     </div>
                     <div class="flex flex-col gap-1">
-                        <label class="opacity-80">ONNX model file</label>
+                        <label class="opacity-80">Model file</label>
                         <input
                             v-model="modelOnnxFile"
                             type="text"
                             class="input border border-base-content/30 w-full outline-none!"
-                            placeholder="model.onnx"
+                            placeholder="model.onnx or model.safetensors"
                         />
-                        <div v-if="addModelTriedSave && onnxFileError" class="text-sm text-error">
-                            {{ onnxFileError }}
+                        <div class="text-xs text-base-content/60">
+                            Supported: .onnx (onnxruntime), .safetensors / .bin / .pth / .pt / .ckpt (timm)
+                        </div>
+                        <div v-if="addModelTriedSave && modelFileError" class="text-sm text-error">
+                            {{ modelFileError }}
                         </div>
                     </div>
                     <div class="flex flex-col gap-1">
@@ -823,17 +828,17 @@ onMounted(async () => {
                     {{ editModel }}
                 </div>
                 <div class="flex flex-col gap-1">
-                    <label class="opacity-80">ONNX model file</label>
+                    <label class="opacity-80">Model file</label>
                     <input
                         v-model="modelOnnxFile"
                         type="text"
                         class="input border border-base-content/30 w-full outline-none!"
-                        placeholder="model.onnx"
+                        placeholder="model.onnx or model.safetensors"
                         :title="!isEditModelCustom ? 'You cannot edit the model file of a default model' : ''"
                         :disabled="!isEditModelCustom"
                     />
-                    <div v-if="editModelTriedSave && onnxFileError" class="text-sm text-error">
-                        {{ onnxFileError }}
+                    <div v-if="editModelTriedSave && modelFileError" class="text-sm text-error">
+                        {{ modelFileError }}
                     </div>
                 </div>
                 <div class="flex flex-col gap-1">
